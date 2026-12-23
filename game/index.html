@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Starlight Kart GP</title>
+<style>body{margin:0;background:#10142e;color:#fff;font-family:Arial,sans-serif;text-align:center}canvas{background:#2e8b57;border:4px solid #ffd54f;border-radius:12px;max-width:96vw}h1{margin:10px;color:#ffd54f}p{margin:6px}</style></head>
+<body><h1>🏎️ Starlight Kart GP</h1><p>Arrow keys / WASD drive · Space = use item · Shift = drift boost · R = restart · 3 laps, beat 5 rival karts!</p>
+<canvas id="c" width="960" height="600"></canvas><p id="hud"></p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),hud=document.getElementById('hud');
+// Track centerline (closed loop)
+const pts=[];for(let i=0;i<200;i++){const t=i/200*Math.PI*2;pts.push([480+Math.cos(t)*(330+70*Math.sin(2*t)),300+Math.sin(t)*(190+45*Math.cos(3*t))]);}
+function nearest(px,py){let b=0,bd=1e18;for(let i=0;i<200;i++){const dx=px-pts[i][0],dy=py-pts[i][1],d=dx*dx+dy*dy;if(d<bd){bd=d;b=i}}return[b,Math.sqrt(bd)]}
+const colors=['#ff5252','#42a5f5','#ab47bc','#26a69a','#ffa726','#ec407a'];
+let karts,items,keys={},done,startT;
+function reset(){karts=colors.map((col,i)=>{const p=pts[(196-i*2+200)%200];return{x:p[0]+(i%2?26:-26),y:p[1]+Math.floor(i/2)*8,a:Math.atan2(pts[0][1]-p[1],pts[0][0]-p[0]),v:0,col,lap:1,prog:196-i*2,last:196-i*2,item:null,boost:0,ai:i>0,skill:.86+Math.random()*.14,name:i?'Rival '+(i):'YOU'}});
+items=[];for(let i=0;i<10;i++){const p=pts[i*20+8];items.push({x:p[0],y:p[1],taken:0,kind:['⭐ Boost','🍌 Banana','🚀 Rocket'][i%3]})}
+done=false;startT=Date.now();}
+reset();
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key===' ')useItem(karts[0]);if(e.key.toLowerCase()==='r')reset();e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+function useItem(k){if(!k.item)return;if(k.item.includes('Boost'))k.boost=140;if(k.item.includes('Rocket'))k.boost=220;if(k.item.includes('Banana')){const t=karts[(karts.indexOf(k)+1)%6];t.v*=.25}k.item=null}
+function step(k){
+ const[idx,dist]=nearest(k.x,k.y);
+ // lap / progress tracking
+ let d=idx-k.last;if(d<-100){k.lap++;if(k.lap>3&&!done){done=true;hud.textContent='🏁 '+(k.ai?k.name+' wins! Press R to race again':'YOU WIN the Starlight Kart GP! 🎉 Press R to race again')}}if(d>100)k.lap=Math.max(1,k.lap-1);
+ k.last=idx;k.prog=(k.lap-1)*200+idx;
+ const off=dist>58;
+ if(k.ai){const tgt=pts[(idx+14)%200];const want=Math.atan2(tgt[1]-k.y,tgt[0]-k.x);let da=((want-k.a+Math.PI*3)%(Math.PI*2))-Math.PI;k.a+=Math.max(-.06,Math.min(.06,da));k.v+=((off?2.2:4.6*k.skill)-k.v)*.04;if(k.item&&Math.random()<.01)useItem(k)}
+ else{const up=keys['arrowup']||keys['w'],dn=keys['arrowdown']||keys['s'],lf=keys['arrowleft']||keys['a'],rt=keys['arrowright']||keys['d'];
+  if(up)k.v+=.16;if(dn)k.v-=.12;k.v*=.985;const max=off?2.4:5.4;if(k.v>max)k.v=max;if(k.v<-2)k.v=-2;
+  if(lf)k.a-=.055*(k.v>=0?1:-1);if(rt)k.a+=.055*(k.v>=0?1:-1);if(keys['shift']&&Math.abs(k.v)>3)k.boost=Math.max(k.boost,30)}
+ if(k.boost>0){k.v=Math.min(8,k.v+.25);k.boost--}
+ k.x+=Math.cos(k.a)*k.v;k.y+=Math.sin(k.a)*k.v;
+ for(const it of items){if(!it.taken&&Math.hypot(k.x-it.x,k.y-it.y)<26&&!k.item){k.item=it.kind;it.taken=600}}
+}
+function draw(){
+ x.fillStyle='#2e8b57';x.fillRect(0,0,960,600);
+ // grass stripes, trees, stars
+ x.fillStyle='#277a4b';for(let i=0;i<12;i++)x.fillRect(i*80,0,40,600);
+ x.font='26px serif';for(const[tx,ty]of[[60,60],[880,70],[70,540],[890,530],[480,300],[300,290],[660,310]])x.fillText('🌲',tx,ty);
+ // road
+ x.lineJoin='round';x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();
+ x.strokeStyle='#f5f5f5';x.lineWidth=124;x.stroke();x.strokeStyle='#d32f2f';x.lineWidth=116;x.stroke();x.strokeStyle='#455a64';x.lineWidth=108;x.stroke();
+ x.strokeStyle='#fff';x.lineWidth=4;x.setLineDash([18,22]);x.stroke();x.setLineDash([]);
+ // start/finish checkers
+ const s=pts[0];for(let r=0;r<6;r++)for(let c=0;c<2;c++){x.fillStyle=(r+c)%2?'#000':'#fff';x.fillRect(s[0]-54+r*18,s[1]-8+c*10,18,10)}
+ x.fillStyle='#ffd54f';x.font='bold 20px Arial';x.fillText('START / FINISH',s[0]-70,s[1]-70);
+ for(const it of items){if(it.taken){it.taken--;continue}x.font='24px serif';x.fillText(it.kind.split(' ')[0],it.x-12,it.y+8)}
+ for(const k of karts){x.save();x.translate(k.x,k.y);x.rotate(k.a);
+  if(k.boost>0){x.fillStyle='#ff9800';x.beginPath();x.moveTo(-22,0);x.lineTo(-38-Math.random()*14,6);x.lineTo(-38-Math.random()*14,-6);x.fill()}
+  x.fillStyle='#222';[[-14,-14],[10,-14],[-14,8],[10,8]].forEach(w=>x.fillRect(w[0],w[1],12,7));
+  x.fillStyle=k.col;x.beginPath();x.roundRect(-18,-12,38,24,8);x.fill();
+  x.fillStyle='#fff';x.beginPath();x.arc(2,0,8,0,7);x.fill();x.fillStyle=k.col;x.font='bold 11px Arial';x.fillText(k.ai?k.name.slice(-1):'★',-2,4);
+  x.restore();x.fillStyle='#fff';x.font='bold 12px Arial';x.fillText(k.name,k.x-16,k.y-22)}
+ const rank=[...karts].sort((a,b)=>b.prog-a.prog).indexOf(karts[0])+1;
+ if(!done)hud.textContent=`Lap ${Math.min(3,karts[0].lap)}/3 · Position ${rank}/6 · Item: ${karts[0].item||'— drive over ⭐🍌🚀'} · Time ${((Date.now()-startT)/1000).toFixed(1)}s`;
+}
+function loop(){if(!done)karts.forEach(step);draw();requestAnimationFrame(loop)}loop();
+</script></body></html>
